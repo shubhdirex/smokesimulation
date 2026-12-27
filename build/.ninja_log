@@ -1,0 +1,15 @@
+# ninja log v7
+6	1537	8201055831203797	CMakeFiles/SmokeSimulation.dir/src/main.cpp.obj	13fb434ce2a0cb2b
+9	888	8195606854986291	CMakeFiles/glad.dir/third_party/glad/src/gl.c.obj	a595f5f2f7def833
+890	1085	8195606863788308	libglad.a	57651522ecfcb8ba
+2922	3191	8201055860262232	SmokeSimulation.exe	2263f43845b7bf5a
+44	521	8201103024768966	build.ninja	270d00020cd69cf
+44	521	8201103024695303	D:/alphaetagamma/SmokeSimulation/build/cmake_install.cmake	270d00020cd69cf
+57	1358	8201055831705485	CMakeFiles/SmokeSimulation.dir/third_party/imgui/backends/imgui_impl_opengl3.cpp.obj	ce3ec3dc6326def8
+46	1691	8201055831604403	CMakeFiles/SmokeSimulation.dir/third_party/imgui/backends/imgui_impl_glfw.cpp.obj	b259266df888a1a0
+31	1805	8201055831453654	CMakeFiles/SmokeSimulation.dir/third_party/imgui/imgui_tables.cpp.obj	a0f55195b2dd113c
+24	2356	8201055831361961	CMakeFiles/SmokeSimulation.dir/third_party/imgui/imgui_draw.cpp.obj	1bddd5938a397137
+39	2378	8201055831533725	CMakeFiles/SmokeSimulation.dir/third_party/imgui/imgui_widgets.cpp.obj	e7fc4e82f34d2593
+16	2922	8201055831280784	CMakeFiles/SmokeSimulation.dir/third_party/imgui/imgui.cpp.obj	9a3ef55960e67789
+10	1053	8201103028704183	CMakeFiles/SmokeSimulation.dir/src/main.cpp.obj	13fb434ce2a0cb2b
+1053	1323	8201103039110250	SmokeSimulation.exe	2263f43845b7bf5a

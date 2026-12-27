@@ -1,0 +1,90 @@
+#version 430 core
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(r32f, binding = 0) uniform image2D uVelU;
+layout(r32f, binding = 1) uniform image2D uVelV;
+layout(r32f, binding = 2) uniform image2D uDensity;
+uniform sampler2D uSolid;
+
+uniform ivec2 uSize;
+uniform int uApplyMode;      // 0 = velocity, 1 = smoke density
+uniform int uEmitterOn;
+uniform float uWindSpeed;
+uniform int uNozzleX;
+uniform int uNozzleHalfH;
+uniform int uMouseActive;
+uniform ivec2 uMouseCell;
+uniform vec2 uMouseVel;
+uniform int uBrushRadius;
+
+bool isSolid(ivec2 c) {
+    if (c.x < 0 || c.x >= uSize.x || c.y < 0 || c.y >= uSize.y) {
+        return true;
+    }
+    return texelFetch(uSolid, c, 0).r > 0.5;
+}
+
+bool inBrush(ivec2 c, int r2) {
+    ivec2 d = c - uMouseCell;
+    return (d.x * d.x + d.y * d.y) <= r2;
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    int r2 = uBrushRadius * uBrushRadius;
+    int jStart = uSize.y / 2 - uNozzleHalfH;
+    int jEnd   = uSize.y / 2 + uNozzleHalfH - 1;
+
+    if (uApplyMode == 0) {
+        if (id.x >= 1 && id.x < uSize.x && id.y < uSize.y) {
+            bool leftSolid  = isSolid(id + ivec2(-1, 0));
+            bool rightSolid = isSolid(id);
+            if (!leftSolid && !rightSolid) {
+                float uVal = imageLoad(uVelU, id).r;
+                bool touched = false;
+
+                if (uEmitterOn == 1 && (id.x == uNozzleX || id.x == uNozzleX + 1) &&
+                    id.y >= jStart && id.y <= jEnd) {
+                    uVal = uWindSpeed;
+                    touched = true;
+                }
+                if (uMouseActive == 1 && (inBrush(id + ivec2(-1, 0), r2) || inBrush(id, r2))) {
+                    uVal = clamp(uVal + uMouseVel.x, -4.0, 4.0);
+                    touched = true;
+                }
+                if (touched) {
+                    imageStore(uVelU, id, vec4(uVal, 0.0, 0.0, 0.0));
+                }
+            }
+        }
+
+        if (id.x < uSize.x && id.y >= 1 && id.y < uSize.y) {
+            bool botSolid = isSolid(id + ivec2(0, -1));
+            bool topSolid = isSolid(id);
+            if (!botSolid && !topSolid && uMouseActive == 1 &&
+                (inBrush(id + ivec2(0, -1), r2) || inBrush(id, r2))) {
+                float vVal = clamp(imageLoad(uVelV, id).r + uMouseVel.y, -4.0, 4.0);
+                imageStore(uVelV, id, vec4(vVal, 0.0, 0.0, 0.0));
+            }
+        }
+    } else {
+        if (id.x < uSize.x && id.y < uSize.y && !isSolid(id)) {
+            float dVal = imageLoad(uDensity, id).r;
+            bool touched = false;
+
+            if (uEmitterOn == 1 && (id.x == uNozzleX || id.x == uNozzleX - 1) &&
+                id.y >= jStart && id.y <= jEnd) {
+                dVal = 1.0;
+                touched = true;
+            }
+            if (uMouseActive == 1 && inBrush(id, r2)) {
+                dVal = min(dVal + 0.85, 1.0);
+                touched = true;
+            }
+            if (touched) {
+                imageStore(uDensity, id, vec4(dVal, 0.0, 0.0, 0.0));
+            }
+        }
+    }
+}

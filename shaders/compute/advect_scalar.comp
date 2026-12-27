@@ -1,0 +1,53 @@
+#version 430 core
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(r32f, binding = 0) writeonly uniform image2D uFieldDst;
+uniform sampler2D uFieldSrc;  // GL_LINEAR + GL_CLAMP_TO_EDGE
+uniform sampler2D uVelU;      // (W + 1) x H, GL_LINEAR
+uniform sampler2D uVelV;      // W x (H + 1), GL_LINEAR
+uniform sampler2D uSolid;
+
+uniform ivec2 uSize;
+uniform float uDx;
+uniform float uDt;
+uniform float uDissipation;
+
+bool isSolid(ivec2 c) {
+    if (c.x < 0 || c.x >= uSize.x || c.y < 0 || c.y >= uSize.y) {
+        return true;
+    }
+    return texelFetch(uSolid, c, 0).r > 0.5;
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (id.x >= uSize.x || id.y >= uSize.y) {
+        return;
+    }
+
+    if (isSolid(id)) {
+        imageStore(uFieldDst, id, vec4(0.0));
+        return;
+    }
+
+    vec2 w = (vec2(id) + 0.5) * uDx;
+
+    // 1. Staggered UVs at cell center w
+    vec2 uvU = vec2((w.x / uDx + 0.5) / float(uSize.x + 1),
+                    (w.y / uDx)       / float(uSize.y));
+    vec2 uvV = vec2((w.x / uDx)       / float(uSize.x),
+                    (w.y / uDx + 0.5) / float(uSize.y + 1));
+
+    // 2. Sample velocity and trace backward
+    vec2 vel   = vec2(textureLod(uVelU, uvU, 0.0).r,
+                      textureLod(uVelV, uvV, 0.0).r);
+    vec2 prevW = w - uDt * vel;
+
+    // 3. Convert prevW to cell-centered UV and sample uFieldSrc
+    vec2 uvPrev = vec2((prevW.x / uDx) / float(uSize.x),
+                       (prevW.y / uDx) / float(uSize.y));
+    float val   = textureLod(uFieldSrc, uvPrev, 0.0).r * uDissipation;
+
+    imageStore(uFieldDst, id, vec4(val, 0.0, 0.0, 0.0));
+}

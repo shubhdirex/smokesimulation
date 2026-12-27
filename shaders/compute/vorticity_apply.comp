@@ -1,0 +1,65 @@
+#version 430 core
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(r32f, binding = 0) uniform image2D uVelU;
+layout(r32f, binding = 1) uniform image2D uVelV;
+uniform sampler2D uCurl;
+uniform sampler2D uSolid;
+
+uniform ivec2 uSize;
+uniform float uDx;
+uniform float uDt;
+uniform float uEpsilon;
+
+bool isSolid(ivec2 c) {
+    if (c.x < 0 || c.x >= uSize.x || c.y < 0 || c.y >= uSize.y) {
+        return true;
+    }
+    return texelFetch(uSolid, c, 0).r > 0.5;
+}
+
+vec2 confinementForce(ivec2 c) {
+    if (c.x <= 0 || c.x >= uSize.x - 1 || c.y <= 0 || c.y >= uSize.y - 1) {
+        return vec2(0.0);
+    }
+    if (isSolid(c) || isSolid(c + ivec2(-1, 0)) || isSolid(c + ivec2(1, 0)) ||
+        isSolid(c + ivec2(0, -1)) || isSolid(c + ivec2(0, 1))) {
+        return vec2(0.0);
+    }
+
+    float inv2Dx = 0.5 / uDx;
+    float dwDx = (abs(texelFetch(uCurl, c + ivec2(1, 0), 0).r) -
+                  abs(texelFetch(uCurl, c + ivec2(-1, 0), 0).r)) * inv2Dx;
+    float dwDy = (abs(texelFetch(uCurl, c + ivec2(0, 1), 0).r) -
+                  abs(texelFetch(uCurl, c + ivec2(0, -1), 0).r)) * inv2Dx;
+
+    float len = sqrt(dwDx * dwDx + dwDy * dwDy) + 1e-5;
+    float nx = dwDx / len;
+    float ny = dwDy / len;
+
+    float w = texelFetch(uCurl, c, 0).r;
+    return uEpsilon * uDx * vec2(ny * w, -nx * w);
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+
+    // Gather force onto vertical face u(id) from left and right cells
+    if (id.x >= 1 && id.x < uSize.x && id.y < uSize.y &&
+        !isSolid(id + ivec2(-1, 0)) && !isSolid(id)) {
+        float fx = 0.5 * (confinementForce(id + ivec2(-1, 0)).x +
+                          confinementForce(id).x);
+        float oldU = imageLoad(uVelU, id).r;
+        imageStore(uVelU, id, vec4(oldU + uDt * fx, 0.0, 0.0, 0.0));
+    }
+
+    // Gather force onto horizontal face v(id) from bottom and top cells
+    if (id.x < uSize.x && id.y >= 1 && id.y < uSize.y &&
+        !isSolid(id + ivec2(0, -1)) && !isSolid(id)) {
+        float fy = 0.5 * (confinementForce(id + ivec2(0, -1)).y +
+                          confinementForce(id).y);
+        float oldV = imageLoad(uVelV, id).r;
+        imageStore(uVelV, id, vec4(oldV + uDt * fy, 0.0, 0.0, 0.0));
+    }
+}

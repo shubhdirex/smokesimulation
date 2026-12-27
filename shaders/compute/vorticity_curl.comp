@@ -1,0 +1,42 @@
+#version 430 core
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(r32f, binding = 0) writeonly uniform image2D uCurl;
+uniform sampler2D uVelU;
+uniform sampler2D uVelV;
+uniform sampler2D uSolid;
+
+uniform ivec2 uSize;
+uniform float uDx;
+
+bool isSolid(ivec2 c) {
+    if (c.x < 0 || c.x >= uSize.x || c.y < 0 || c.y >= uSize.y) {
+        return true;
+    }
+    return texelFetch(uSolid, c, 0).r > 0.5;
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (id.x >= uSize.x || id.y >= uSize.y) {
+        return;
+    }
+
+    if (id.x == 0 || id.x == uSize.x - 1 || id.y == 0 || id.y == uSize.y - 1 || isSolid(id)) {
+        imageStore(uCurl, id, vec4(0.0));
+        return;
+    }
+
+    float vR = 0.5 * (texelFetch(uVelV, id + ivec2( 1, 0), 0).r +
+                      texelFetch(uVelV, id + ivec2( 1, 1), 0).r);
+    float vL = 0.5 * (texelFetch(uVelV, id + ivec2(-1, 0), 0).r +
+                      texelFetch(uVelV, id + ivec2(-1, 1), 0).r);
+    float uT = 0.5 * (texelFetch(uVelU, id + ivec2( 0, 1), 0).r +
+                      texelFetch(uVelU, id + ivec2( 1, 1), 0).r);
+    float uB = 0.5 * (texelFetch(uVelU, id + ivec2( 0,-1), 0).r +
+                      texelFetch(uVelU, id + ivec2( 1,-1), 0).r);
+
+    float w = ((vR - vL) - (uT - uB)) * (0.5 / uDx);
+    imageStore(uCurl, id, vec4(w, 0.0, 0.0, 0.0));
+}

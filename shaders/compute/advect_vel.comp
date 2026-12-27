@@ -1,0 +1,61 @@
+#version 430 core
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(r32f, binding = 0) writeonly uniform image2D uVelUDst;
+layout(r32f, binding = 1) writeonly uniform image2D uVelVDst;
+uniform sampler2D uVelUSrc;
+uniform sampler2D uVelVSrc;
+uniform sampler2D uSolid;
+
+uniform ivec2 uSize;
+uniform float uDx;
+uniform float uDt;
+uniform float uDissipation;
+
+bool isSolid(ivec2 c) {
+    if (c.x < 0 || c.x >= uSize.x || c.y < 0 || c.y >= uSize.y) {
+        return true;
+    }
+    return texelFetch(uSolid, c, 0).r > 0.5;
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+
+    if (id.x <= uSize.x && id.y < uSize.y) {
+        if (id.x == 0 || id.x == uSize.x || isSolid(id + ivec2(-1, 0)) || isSolid(id)) {
+            imageStore(uVelUDst, id, vec4(0.0));
+        } else {
+            vec2 w = vec2(float(id.x), float(id.y) + 0.5) * uDx;
+            float vx = texelFetch(uVelUSrc, id, 0).r;
+            vec2 uvV = vec2((w.x / uDx) / float(uSize.x),
+                            (w.y / uDx + 0.5) / float(uSize.y + 1));
+            float vy = textureLod(uVelVSrc, uvV, 0.0).r;
+
+            vec2 prevW = w - uDt * vec2(vx, vy);
+            vec2 uvPrevU = vec2((prevW.x / uDx + 0.5) / float(uSize.x + 1),
+                                (prevW.y / uDx) / float(uSize.y));
+            float newU = textureLod(uVelUSrc, uvPrevU, 0.0).r * uDissipation;
+            imageStore(uVelUDst, id, vec4(newU, 0.0, 0.0, 0.0));
+        }
+    }
+
+    if (id.x < uSize.x && id.y <= uSize.y) {
+        if (id.y == 0 || id.y == uSize.y || isSolid(id + ivec2(0, -1)) || isSolid(id)) {
+            imageStore(uVelVDst, id, vec4(0.0));
+        } else {
+            vec2 w = vec2(float(id.x) + 0.5, float(id.y)) * uDx;
+            vec2 uvU = vec2((w.x / uDx + 0.5) / float(uSize.x + 1),
+                            (w.y / uDx) / float(uSize.y));
+            float vx = textureLod(uVelUSrc, uvU, 0.0).r;
+            float vy = texelFetch(uVelVSrc, id, 0).r;
+
+            vec2 prevW = w - uDt * vec2(vx, vy);
+            vec2 uvPrevV = vec2((prevW.x / uDx) / float(uSize.x),
+                                (prevW.y / uDx + 0.5) / float(uSize.y + 1));
+            float newV = textureLod(uVelVSrc, uvPrevV, 0.0).r * uDissipation;
+            imageStore(uVelVDst, id, vec4(newV, 0.0, 0.0, 0.0));
+        }
+    }
+}

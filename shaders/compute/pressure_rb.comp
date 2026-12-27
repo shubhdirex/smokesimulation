@@ -1,0 +1,63 @@
+#version 430 core
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(r32f, binding = 0) uniform image2D uPressure;
+uniform sampler2D uDivergence;
+uniform sampler2D uSolid;
+
+uniform ivec2 uSize;
+uniform int uColor;    // 0 = Red ((x+y)&1 == 0), 1 = Black ((x+y)&1 == 1)
+uniform float uScale;  // (rho * dx * dx) / dt
+uniform float uOmega;
+
+bool isSolid(ivec2 c) {
+    if (c.x < 0 || c.x >= uSize.x || c.y < 0 || c.y >= uSize.y) {
+        return true;
+    }
+    return texelFetch(uSolid, c, 0).r > 0.5;
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (id.x >= uSize.x || id.y >= uSize.y) {
+        return;
+    }
+
+    if (isSolid(id)) {
+        imageStore(uPressure, id, vec4(0.0));
+        return;
+    }
+
+    // Checkerboard filter — return early if ((id.x + id.y) & 1) != uColor
+    if (((id.x + id.y) & 1) != uColor) {
+        return;
+    }
+
+    // Red-Black SOR update (same math as CPU solvePressure, using imageLoad/texelFetch)
+    const ivec2 offsets[4] = ivec2[4](
+        ivec2(-1,  0),
+        ivec2( 1,  0),
+        ivec2( 0, -1),
+        ivec2( 0,  1)
+    );
+
+    float sumP = 0.0;
+    int count = 0;
+    for (int k = 0; k < 4; ++k) {
+        ivec2 n = id + offsets[k];
+        if (!isSolid(n)) {
+            sumP += imageLoad(uPressure, n).r;
+            count++;
+        }
+    }
+
+    if (count == 0) {
+        return;
+    }
+
+    float rhs     = texelFetch(uDivergence, id, 0).r * uScale;
+    float targetP = (sumP - rhs) / float(count);
+    float oldP    = imageLoad(uPressure, id).r;
+    imageStore(uPressure, id, vec4(oldP + uOmega * (targetP - oldP), 0.0, 0.0, 0.0));
+}
